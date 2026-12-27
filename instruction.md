@@ -12,9 +12,11 @@ No Node toolchain.
 |------|---------|---------|
 | Go   | 1.25+   | Build (templ requires 1.25; the toolchain auto-downloads) |
 
-No external database or services are required — the backend uses an embedded
-SQLite database file. Optional: a local Python venv for the Qwen3 embedder
-(see `python/README.md`); without it, search runs BM25-only.
+No external database or services are required — the backend uses embedded
+SQLite databases (`project.db` + `corpus.db`). Optional: a local Python MLX
+venv for `embeddinggemma-300m` embeddings and `gemma-4-e2b-it-4bit` Source
+Atlas digests (see `python/README.md` and `./start.sh`); without it, search
+runs BM25-only and the Atlas uses extractive digests.
 
 ## Quick Start
 
@@ -40,11 +42,12 @@ make dev                    # templ --watch + go run, with live reload proxy
 
 | Variable                 | Default     | Description                              |
 |--------------------------|-------------|------------------------------------------|
-| `SHUTTLE_HOME`           | `~/.shuttle`| Root dir for all projects & config       |
+| `SHUTTLE_HOME`           | `~/.shuttle`| Root dir for all projects, corpora & config |
 | `SHUTTLE_ADDR`           | `:8080`     | Listen address                           |
 | `SHUTTLE_EMBED_AUTOSTART`| `1`         | Set `0` to skip the Python embedder      |
+| `SHUTTLE_LLM_AUTOSTART`  | `1`         | Set `0` to skip the local instruct LLM   |
 | `SHUTTLE_RRF_K`          | (tuned)     | Reciprocal-rank-fusion constant          |
-| `SHUTTLE_EMBED_*`, `SHUTTLE_PYTHON` | — | Python sidecar overrides (`python/README.md`) |
+| `SHUTTLE_EMBED_*`, `SHUTTLE_LLM_*`, `SHUTTLE_PYTHON` | — | Python sidecar overrides (`python/README.md`) |
 
 ## Production Build & Deployment
 
@@ -57,28 +60,41 @@ The binary is self-contained (SQLite via `modernc.org/sqlite`, no CGO; the UI's
 CSS/JS and the Datastar runtime are embedded). Deploy the binary alone — no
 reverse proxy, no static file server, no `web/` directory.
 
-## Projects & durability
+## Projects, corpora & durability
 
-Every project is a directory under `~/.shuttle/`:
+State is split under `~/.shuttle/` so multiple writing projects (e.g., per
+audience) can share one indexed transcript corpus:
 
 ```
 ~/.shuttle/
   config.json              {"current": "<project>"}
-  <project>/
-    shuttle.db  shuttle.db-wal  shuttle.db-shm
-    shuttle.bm25  shuttle.hnsw
-    uploads/
-    outline.md               human-readable mirror, rewritten on every change
-    state.json               lossless mirror — recovery source
+  corpora/
+    <corpus>/
+      corpus.db            chunks, uploads, transcript_segments, atlas_*, meta
+      corpus.bm25  corpus.hnsw
+      corpus.lock          advisory writer lock (first session rw, others ro)
+      uploads/
+  projects/
+    <project>/
+      project.db           nodes, edges, threads, evidence, snapshots, branches
+      project.json         {"corpus": "<corpus>"}
+      outline.md           human-readable mirror, rewritten on every change
+      state.json           lossless mirror — recovery source
+      branches/
 ```
 
-- **Switching projects** — the top-left dropdown in the UI. It persists the
-  choice and restarts the server (a brief reload); "+ new project" creates one.
+- **Switching projects & binding corpora** — top-left controls in the UI.
+  Switching persists the choice and restarts the server (a brief reload);
+  multiple projects can bind to the same corpus (only the lock holder ingests
+  or rebuilds the Atlas; secondary sessions open the corpus read-only).
 - **`outline.md` + `state.json`** are regenerated (atomically) whenever the DAG
   changes, so your work is readable and recoverable even outside SQLite.
-- **Recovery** — if `shuttle.db` is missing or empty on boot but `state.json`
+- **Recovery** — if `project.db` is missing or empty on boot but `state.json`
   exists, the server imports it automatically and logs `recovery: restored N
   nodes`.
+- **CLI subcommands** — `shuttle migrate split` converts the legacy
+  `~/.shuttle/<name>/` layout to `corpora/` + `projects/`; `shuttle doctor
+  [--fix] [--verbose]` checks evidence citations against the bound corpus.
 
 ## Inputs & Data
 
@@ -93,10 +109,12 @@ Every project is a directory under `~/.shuttle/`:
 
 ### What the system creates
 
-- **`~/.shuttle/<project>/shuttle.db`** — all project state (nodes, edges,
-  evidence, threads, snapshots, branches).
+- **`~/.shuttle/corpora/<corpus>/corpus.db`** — transcripts, append-only
+  chunks, embeddings, search index snapshots, and Source Atlas builds/caches.
+- **`~/.shuttle/projects/<project>/project.db`** — project outline state
+  (nodes, edges, evidence excerpts, threads, snapshots, branches).
 - **`outline.md` / `state.json`** — human-readable + recovery mirrors.
-- **`uploads/`** — the raw transcript files.
+- **`corpora/<corpus>/uploads/`** — the raw transcript files.
 
 ### Key concepts
 
@@ -135,19 +153,22 @@ make lint        # go vet
 ## Project Structure
 
 ```
-cmd/shuttle/            entry point (project resolution, workers, re-exec on switch)
+cmd/shuttle/            entry point (boot, re-exec on switch, `migrate`, `doctor`)
 internal/
   api/                  chi router (ingest JSON API + mounts web)
   web/                  server-rendered UI: templ components, Datastar handlers, static assets
-  project/              ~/.shuttle home, per-project paths, config
+  atlas/                Source Atlas: clustering, links, digests, chunk labels, graph
+  corpus/               corpus SQLite store + migrations (chunks, uploads, atlas, meta)
+  doc/                  project SQLite store + migrations (nodes, edges, evidence, threads, snapshots, branches)
+  project/              ~/.shuttle home, corpus/project paths, bindings, advisory lock
   workingdocs/          outline.md + state.json mirror + recovery
   mdrender/             markdown -> HTML + PDF (preview); pdf.go from `godown`
   outline/              outline tree + structural ops + diff
   transcript/           scrubbable transcript windows
   pipeline/             transcript ingestion
   dag/ stitch/ export/  linearization, glue-stitching, markdown
-  search/               hybrid BM25 + HNSW index
+  search/               hybrid BM25 + HNSW index + sub-chunk locators
   indexer/              incremental index persistence + embedding backfill
-  ingest/ ingest/embedfile/  parsing, embeddings, .fembed reader
-  model/ store/         domain types, SQLite persistence + migrations
+  ingest/ ingest/embedfile/  parsing, MLX embed/LLM clients, .fembed reader
+  model/                domain types
 ```

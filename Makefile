@@ -37,8 +37,7 @@ clean:
 	rm -rf bin/
 	find . -name '*_templ.go' -delete
 
-# One-time setup for automatic embeddings: create a venv and install deps.
-# Download the model into python/Qwen3-Embedding-4B-4bit-DWQ separately.
+# One-time setup for local MLX sidecars (embeddings + instruct LLM).
 embed-setup:
 	cd python && python3 -m venv .venv && \
 		.venv/bin/pip install --upgrade pip && \

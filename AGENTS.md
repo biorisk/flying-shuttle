@@ -39,20 +39,26 @@ bd sync               # Sync with git
 - If push fails, resolve and retry until it succeeds
 
 # Flying Shuttle Architecture Baseline
-- **Concept**: A DAG-based writing engine for transforming audio transcriptions into books by writing an outline and finding existing text that fills in outline.
-- **Data Model**: Directed Acyclic Graph (DAG) for non-linear and multi-linear narratives.
+- **Concept**: A DAG-based writing engine for transforming transcripts into books by writing an outline and finding existing text that fills in the outline.
+- **Data Model**: Directed Acyclic Graph (DAG) for non-linear and multi-linear narratives, paired with a separate Source Atlas region/link network over the transcript corpus.
 - **Stack**: Go end-to-end — chi API + server-rendered UI (templ + Datastar, SSE
-  fragments); qwen3-embedding (Vectors), BM25 (Lexical). SQLite storage.
-- **UI**: `internal/web` (templ components, Datastar wiring, one small `app.js`).
+  fragments); `embeddinggemma-300m` (768-dim MLX vectors) + BM25 (lexical),
+  `gemma-4-e2b-it-4bit` (MLX instruct LLM for Atlas digests/labels). SQLite storage.
+- **UI**: `internal/web` (templ components, Datastar wiring, `app.js` + `atlas_graph.js`).
   No Node build. `make generate` runs `templ generate`. There is no React app.
-- **State**: all under `~/.shuttle/<project>/` (db, indexes, uploads, plus
-  `outline.md` + `state.json` mirrors). Multi-project; the top-bar dropdown
-  switches (server re-execs). `internal/project` + `internal/workingdocs`.
+- **State**: split under `~/.shuttle/`:
+  - Shared corpora in `~/.shuttle/corpora/<corpus>/` (`corpus.db`, `corpus.bm25`,
+    `corpus.hnsw`, `uploads/`, advisory `corpus.lock`).
+  - Writing projects in `~/.shuttle/projects/<project>/` (`project.db`,
+    `project.json` corpus binding, `outline.md`, `state.json`, `branches/`).
+  - Multi-project; top-bar dropdown switches projects (server re-execs) and binds
+    corpora. Secondary sessions on a locked corpus open it read-only.
+  - Packages: `internal/corpus`, `internal/doc`, `internal/project`, `internal/workingdocs`.
 - **Core Principles**:
-  - Immutability: Never alter raw transcript chunks.
-  - Synthesis: AI only provides "glue" text between chunks.
+  - Immutability: Raw transcript chunks are append-only (soft-deleted on re-ingest); per-project quote edits live only in `project.db`.
+  - Synthesis: AI only provides "glue" text between excerpts.
   - Audience Threads: Separate paths allow audiences to read different chapter sequences through the DAG.
-- **Workflow**: Outline nodes -> Retrieval (Hybrid) -> Locked Bullets -> Synthesis.
+- **Workflow**: Outline nodes -> Retrieval (Hybrid + Source Atlas) -> Evidence Bullets -> Synthesis.
 
 <!-- BEGIN BEADS INTEGRATION -->
 ## Issue Tracking with bd (beads)
