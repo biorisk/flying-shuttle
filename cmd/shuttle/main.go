@@ -385,15 +385,19 @@ func env(key, fallback string) string {
 }
 
 // detectPython picks an interpreter: an explicit override, then a project
-// virtualenv, then whatever "python3" resolves to.
+// virtualenv, then ~/.venv, then whatever "python3" resolves to.
 func detectPython() string {
 	if v := os.Getenv("SHUTTLE_PYTHON"); v != "" {
 		return v
 	}
-	for _, cand := range []string{
+	cands := []string{
 		filepath.Join("python", ".venv", "bin", "python"),
 		filepath.Join(".venv", "bin", "python"),
-	} {
+	}
+	if home, err := os.UserHomeDir(); err == nil {
+		cands = append(cands, filepath.Join(home, ".venv", "bin", "python"))
+	}
+	for _, cand := range cands {
 		if _, err := os.Stat(cand); err == nil {
 			abs, _ := filepath.Abs(cand)
 			return abs
