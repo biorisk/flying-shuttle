@@ -6,7 +6,6 @@ import (
 	"log"
 	"net/http"
 	"os"
-	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"strconv"
@@ -121,26 +120,11 @@ func run() error {
 	defer stop()
 	restart := make(chan string, 1) // carries the project to switch to
 
-	// Shared compute budget: the embedder and (later) the instruct LLM acquire
-	// this so large local-model jobs never run concurrently on 8GB.
-	computeGate := ingest.NewComputeGate()
-
-	// Embedder (optional local Python sidecar).
-	var embedder ingest.Embedder
-	if env("SHUTTLE_EMBED_AUTOSTART", "1") != "0" {
-		script, _ := filepath.Abs(env("SHUTTLE_EMBED_SCRIPT", "python/embed_server.py"))
-		py := ingest.NewPythonEmbedder(ingest.PythonEmbedderConfig{
-			Python: detectPython(),
-			Script: script,
-			Addr:   env("SHUTTLE_EMBED_ADDR", "127.0.0.1:8071"),
-			Dir:    env("SHUTTLE_EMBED_DIR", filepath.Dir(script)),
-		})
-		py.Gate = computeGate
-		py.Start(ctx)
-		embedder = py
-	} else {
-		log.Printf("embedder: disabled (SHUTTLE_EMBED_AUTOSTART=0); vector search unavailable")
-	}
+	// Local in-process MLX models (embeddinggemma-300m-bf16 + gemma-4-E2B-it-qat-4bit).
+	// Models are resolved strictly from local disk (zero network calls) and run
+	// single-flight on one locked OS thread.
+	embedder, atlasSummariser, atlasLabeller, shutdownMLX := initLocalMLX()
+	defer shutdownMLX()
 
 	clusterEmbedder := &ingest.StubEmbedder{}
 
@@ -188,24 +172,6 @@ func run() error {
 				afterIngest = bf.Trigger
 			}
 		}
-	}
-
-	// Shared instruct LLM (lazy — nothing loads until the first digest call).
-	// It idle-sheds itself; the supervisor restarts it on demand.
-	var atlasSummariser atlas.Summariser
-	var atlasLabeller *atlas.ChunkLabeller
-	if env("SHUTTLE_LLM_AUTOSTART", "1") != "0" {
-		llmScript, _ := filepath.Abs(env("SHUTTLE_LLM_SCRIPT", "python/llm_server.py"))
-		completer := ingest.NewPythonCompleter(ingest.PythonCompleterConfig{
-			Python: detectPython(),
-			Script: llmScript,
-			Addr:   env("SHUTTLE_LLM_ADDR", "127.0.0.1:8072"),
-			Dir:    env("SHUTTLE_LLM_DIR", filepath.Dir(llmScript)),
-		})
-		completer.Gate = computeGate // never overlaps a big embed batch
-		llmModel := env("SHUTTLE_LLM_MODEL", "gemma-4-e2b-it-4bit")
-		atlasSummariser = &atlas.LLMSummariser{Complete: completer, ModelName: llmModel}
-		atlasLabeller = &atlas.ChunkLabeller{Complete: completer, ModelName: llmModel}
 	}
 
 	// Source Atlas: a derived network over the transcript corpus (see
@@ -278,6 +244,7 @@ func run() error {
 	_ = srv.Shutdown(shutdownCtx)
 	stop() // stop catching signals so workers see ctx.Done via the parent
 	wg.Wait()
+	shutdownMLX()
 
 	if switchTo != "" {
 		home, _ := project.Home()
@@ -382,29 +349,4 @@ func env(key, fallback string) string {
 		return v
 	}
 	return fallback
-}
-
-// detectPython picks an interpreter: an explicit override, then a project
-// virtualenv, then ~/.venv, then whatever "python3" resolves to.
-func detectPython() string {
-	if v := os.Getenv("SHUTTLE_PYTHON"); v != "" {
-		return v
-	}
-	cands := []string{
-		filepath.Join("python", ".venv", "bin", "python"),
-		filepath.Join(".venv", "bin", "python"),
-	}
-	if home, err := os.UserHomeDir(); err == nil {
-		cands = append(cands, filepath.Join(home, ".venv", "bin", "python"))
-	}
-	for _, cand := range cands {
-		if _, err := os.Stat(cand); err == nil {
-			abs, _ := filepath.Abs(cand)
-			return abs
-		}
-	}
-	if p, err := exec.LookPath("python3"); err == nil {
-		return p
-	}
-	return "python3"
 }

@@ -42,8 +42,9 @@ bd sync               # Sync with git
 - **Concept**: A DAG-based writing engine for transforming transcripts into books by writing an outline and finding existing text that fills in the outline.
 - **Data Model**: Directed Acyclic Graph (DAG) for non-linear and multi-linear narratives, paired with a separate Source Atlas region/link network over the transcript corpus.
 - **Stack**: Go end-to-end — chi API + server-rendered UI (templ + Datastar, SSE
-  fragments); `embeddinggemma-300m` (768-dim MLX vectors) + BM25 (lexical),
-  `gemma-4-e2b-it-4bit` (MLX instruct LLM for Atlas digests/labels). SQLite storage.
+  fragments); in-process MLX via cgo (`libmlxc`, vendored in `internal/mlx/`):
+  `embeddinggemma-300m-bf16` (768-dim vectors) + BM25 (lexical),
+  `gemma-4-E2B-it-qat-4bit` (Atlas digests/labels). No Python runtime. SQLite storage.
 - **UI**: `internal/web` (templ components, Datastar wiring, `app.js` + `atlas_graph.js`).
   No Node build. `make generate` runs `templ generate`. There is no React app.
 - **State**: split under `~/.shuttle/`:

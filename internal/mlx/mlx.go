@@ -184,6 +184,10 @@ func (s *Scope) AsType(a Array, t DType) Array {
 	return s.keep(r)
 }
 
+func (s *Scope) AsTypeLike(a, like Array) Array {
+	return s.AsType(a, C.mlx_array_dtype(like))
+}
+
 func (s *Scope) Contiguous(a Array) Array {
 	var r Array
 	check(C.mlx_contiguous(&r, a, false, gpu))

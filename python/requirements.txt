@@ -1,6 +1,0 @@
-# Embedding pipeline (Apple Silicon / MLX).
-# Model: mlx-community/embeddinggemma-300m-bf16 (768-dim), pulled from the HF
-# hub on first load and cached under ~/.cache/huggingface.
-mlx-lm>=0.19
-mlx-embeddings>=0.0.3
-numpy>=1.26

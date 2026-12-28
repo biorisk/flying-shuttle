@@ -1,4 +1,4 @@
-.PHONY: install build generate templ-tools test e2e run lint clean dev embed-setup embed-server
+.PHONY: install build generate templ-tools test e2e run lint clean dev
 
 # templ CLI version — keep in lockstep with the github.com/a-h/templ module in go.mod.
 TEMPL_VERSION := v0.3.1020
@@ -38,13 +38,3 @@ lint: generate
 clean:
 	rm -rf bin/
 	find . -name '*_templ.go' -delete
-
-# One-time setup for local MLX sidecars (embeddings + instruct LLM).
-embed-setup:
-	cd python && python3 -m venv .venv && \
-		.venv/bin/pip install --upgrade pip && \
-		.venv/bin/pip install -r requirements.txt
-
-# Run the embedding server by hand (normally the shuttle process spawns it).
-embed-server:
-	cd python && ../python/.venv/bin/python embed_server.py --addr 127.0.0.1:8071

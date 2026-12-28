@@ -3,9 +3,14 @@ package ingest
 import (
 	"context"
 	"encoding/binary"
+	"errors"
 	"math"
 	"math/rand"
 )
+
+// ErrEmbedderNotReady is returned by an embedder that is configured but not
+// currently able to serve embeddings.
+var ErrEmbedderNotReady = errors.New("embedder not ready")
 
 // Embedder computes dense vector embeddings for text.
 // QueryEmbedder is an optional extension: an Embedder that distinguishes the
