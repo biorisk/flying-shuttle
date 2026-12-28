@@ -8,8 +8,8 @@ npx playwright install chromium
 npx playwright test          # or, from the repo root: make e2e
 ```
 
-`playwright.config.ts` builds nothing itself — run `make build` (or `go build
--o bin/shuttle ./cmd/shuttle`) first. It then starts `bin/shuttle` on port 8791
+`playwright.config.ts` installs nothing itself — run `make install` (or
+`go install ./cmd/shuttle`) first. It then starts `shuttle` on port 8791
 with a throwaway DB/index under `e2e/.tmp/`.
 
 The suite is `test.describe.configure({ mode: "serial" })`: one browser session

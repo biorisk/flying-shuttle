@@ -23,10 +23,11 @@ runs BM25-only and the Atlas uses extractive digests.
 ```bash
 git clone https://github.com/biorisk/flying-shuttle.git
 cd flying-shuttle
-make build && ./bin/shuttle
+make install && shuttle
 ```
 
-`make build` runs `templ generate` then compiles `bin/shuttle`. The server
+`make install` runs `templ generate` then runs `go install ./cmd/shuttle`
+(installing `shuttle` to `$GOBIN`, typically `~/go/bin`). The server
 listens on **http://localhost:8080** — the UI at `/`. All state lives under
 **`~/.shuttle/`** (see *Projects & durability* below); the working directory is
 never written to.
@@ -52,8 +53,8 @@ make dev                    # templ --watch + go run, with live reload proxy
 ## Production Build & Deployment
 
 ```bash
-make build
-SHUTTLE_ADDR=:8080 ./bin/shuttle
+make install
+SHUTTLE_ADDR=:8080 shuttle
 ```
 
 The binary is self-contained (SQLite via `modernc.org/sqlite`, no CGO; the UI's

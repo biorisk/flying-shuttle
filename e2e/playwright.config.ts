@@ -11,7 +11,7 @@ export default defineConfig({
     command:
       "rm -rf .tmp && mkdir -p .tmp && cd .. && " +
       "SHUTTLE_EMBED_AUTOSTART=0 SHUTTLE_E2E=1 SHUTTLE_HOME=./e2e/.tmp/home " +
-      "SHUTTLE_ADDR=:8791 ./bin/shuttle",
+      "SHUTTLE_ADDR=:8791 shuttle",
     url: "http://127.0.0.1:8791/",
     reuseExistingServer: false,
     timeout: 20_000,

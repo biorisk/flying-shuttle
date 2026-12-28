@@ -1,10 +1,12 @@
-.PHONY: build generate templ-tools test e2e run lint clean dev embed-setup embed-server
+.PHONY: install build generate templ-tools test e2e run lint clean dev embed-setup embed-server
 
 # templ CLI version — keep in lockstep with the github.com/a-h/templ module in go.mod.
 TEMPL_VERSION := v0.3.1020
 
-build: generate
-	go build -o bin/shuttle ./cmd/shuttle
+install: generate
+	go install ./cmd/shuttle
+
+build: install
 
 # Regenerate *_templ.go from *.templ using the module-pinned templ tool
 # (go.mod `tool` directive) — no separately installed binary required.
@@ -18,11 +20,11 @@ templ-tools:
 test: generate
 	go test ./...
 
-run: build
-	./bin/shuttle
+run: install
+	shuttle
 
 # Browser end-to-end tests (Playwright). Requires: cd e2e && npm ci && npx playwright install chromium
-e2e: build
+e2e: install
 	cd e2e && npx playwright test
 
 # Dev loop: regenerate templ on change and restart the server. Requires

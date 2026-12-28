@@ -6,7 +6,7 @@
 # point it there and run fully offline against the already-cached models.
 #
 # Usage:  ./start.sh            # build, then run in the foreground
-#         ./start.sh --no-build # skip the build, just run ./bin/shuttle
+#         ./start.sh --no-build # skip installing, just run shuttle
 #         SHUTTLE_ADDR=:8090 ./start.sh
 set -euo pipefail
 
@@ -25,15 +25,15 @@ fi
 export SHUTTLE_PYTHON="$VENV_PY"
 export HF_HUB_OFFLINE="${HF_HUB_OFFLINE:-1}"   # models are cached; don't hit the network
 
-# --- build -------------------------------------------------------------------
+# --- build/install -----------------------------------------------------------
 if [[ "${1:-}" != "--no-build" ]]; then
-	echo "start.sh: building…" >&2
+	echo "start.sh: installing…" >&2
 	go tool templ generate >/dev/null
-	go build -o bin/shuttle ./cmd/shuttle
+	go install ./cmd/shuttle
 else
 	shift || true
 fi
 
 # --- run --------------------------------------------------------------------
 echo "start.sh: SHUTTLE_PYTHON=$SHUTTLE_PYTHON  HF_HUB_OFFLINE=$HF_HUB_OFFLINE" >&2
-exec ./bin/shuttle "$@"
+exec shuttle "$@"
